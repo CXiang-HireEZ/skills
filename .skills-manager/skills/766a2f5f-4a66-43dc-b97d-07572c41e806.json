@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "skill_id": "766a2f5f-4a66-43dc-b97d-07572c41e806",
+  "path": "hireez-ticket-workspace",
+  "path_key": "hireez-ticket-workspace",
+  "enabled": true,
+  "tags": [],
+  "source": {
+    "type": "local",
+    "ref": null,
+    "subpath": null,
+    "branch": null
+  }
+}

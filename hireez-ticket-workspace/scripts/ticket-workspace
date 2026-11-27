@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""Set up ~/Projects/workspace/<TICKET>: one git worktree per repo branch of the
+ticket, local env files copied from the main clones, and dependencies installed.
+
+Usage:
+  ticket-workspace TICKET [--repos r1,r2] [--new BASE] [--topics] [--fetch]
+                          [--no-env] [--no-deps] [--dry-run]
+
+  --repos   only these repos (main clone names under ~/Projects). Without it, every
+            main clone that has a branch with TICKET in its name (local or origin).
+  --new     for a repo in --repos with no ticket branch, create one from origin/BASE
+            (master or develop), named <user>/<TICKET> or <user>/from-develop/<TICKET>.
+  --topics  also set up topic branches (<user>/from-<base>/<TICKET>-<topic>).
+  --fetch   run `git fetch origin` in each candidate repo first (slower).
+"""
+from __future__ import annotations
+
+import argparse
+import getpass
+import os
+import re
+import shutil
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+PROJECTS = Path.home() / "Projects"
+WORKSPACE = PROJECTS / "workspace"
+SKILL_DIR = Path(__file__).resolve().parent.parent
+USER = os.environ.get("TICKET_WORKSPACE_USER") or getpass.getuser()
+DEFAULT_PYTHON = "3.13"
+DEFAULT_NODE = "18.12.1"
+
+# Ignored local files that a fresh worktree needs. Matched against paths from
+# `git ls-files --others --ignored` in the main clone.
+ENV_FILE = re.compile(
+    r"(^|/)(\.env|\.env\.(development|local|test|production)|\.env\.[a-z]+\.local"
+    r"|vite(\.[a-z]+)?\.local\.config\.ts|public/env\.js)$"
+)
+SKIP_ENV = re.compile(r"(node_modules|\.venv)/|\.bak$|\.tmp\.env$|devstack-backup$")
+
+
+def run(cmd, cwd=None, check=False, capture=True):
+    r = subprocess.run(cmd, cwd=cwd, text=True, capture_output=capture)
+    if check and r.returncode:
+        raise RuntimeError(f"{' '.join(map(str, cmd))}: {r.stderr.strip() or r.stdout.strip()}")
+    return r
+
+
+def git(repo, *args, check=False):
+    return run(["git", "-C", str(repo), *args], check=check)
+
+
+def main_clones():
+    for d in sorted(PROJECTS.iterdir()):
+        if (d / ".git").is_dir():  # a main clone; linked worktrees have a .git file
+            yield d
+
+
+def folder_for(branch: str, ticket: str, repo: str):
+    """Map a branch to its folder name, or None if the branch is not for this ticket."""
+    m = re.fullmatch(rf"{re.escape(USER)}/(?:from-([a-z0-9]+)/)?{re.escape(ticket)}(?:-(.+))?", branch)
+    if not m:
+        return None, None
+    base, topic = m.group(1) or "master", m.group(2)
+    name = repo if base == "master" else f"{repo}--{base}"
+    if topic:
+        name = f"{repo}--{base}-{topic}"
+    return name, (base, topic)
+
+
+def ticket_branches(repo: Path, ticket: str):
+    out = git(repo, "for-each-ref", "--format=%(refname)\t%(committerdate:unix)",
+              "refs/heads", "refs/remotes/origin").stdout
+    found = {}
+    for line in out.splitlines():
+        ref, ts = line.split("\t")
+        if ticket not in ref:
+            continue
+        b = ref.removeprefix("refs/heads/").removeprefix("refs/remotes/origin/")
+        found[b] = max(found.get(b, 0), int(ts or 0))
+    return found
+
+
+def worktrees(repo: Path):
+    """branch -> worktree path, plus the main clone path."""
+    out = git(repo, "worktree", "list", "--porcelain").stdout
+    res, path = {}, None
+    for line in out.splitlines():
+        if line.startswith("worktree "):
+            path = Path(line[9:])
+        elif line.startswith("branch refs/heads/"):
+            res[line[18:]] = path
+    return res
+
+
+def busy(path: Path) -> bool:
+    """True when a process has its working directory inside path."""
+    r = run(["lsof", "-a", "-d", "cwd", "-Fn"])
+    p = str(path.resolve())
+    return any(l[1:] == p or l[1:].startswith(p + "/") for l in r.stdout.splitlines() if l.startswith("n"))
+
+
+def place(repo: Path, branch: str, dest: Path, dry: bool) -> str:
+    wts = worktrees(repo)
+    cur = wts.get(branch)
+    if dest.exists():
+        have = git(dest, "branch", "--show-current").stdout.strip()
+        return "exists" if have == branch else f"SKIP: {dest.name} exists on {have or 'detached HEAD'}"
+    if cur and cur.resolve() == repo.resolve():
+        return f"SKIP: checked out in the main clone {repo}; switch the main clone off it first"
+    if cur:
+        if git(cur, "status", "--porcelain").stdout.strip():
+            return f"SKIP: checked out in {cur} with uncommitted changes"
+        if busy(cur):
+            return f"SKIP: checked out in {cur}, which a running process uses"
+        if not dry:
+            git(repo, "worktree", "move", str(cur), str(dest), check=True)
+        return f"moved from {cur}"
+    if not dry:
+        local = git(repo, "rev-parse", "--verify", "-q", f"refs/heads/{branch}").returncode == 0
+        args = [str(dest), branch] if local else ["-b", branch, "--track", str(dest), f"origin/{branch}"]
+        git(repo, "worktree", "add", "-q", *args, check=True)
+    return "added"
+
+
+def create_branch(repo: Path, ticket: str, base: str, dest: Path, dry: bool) -> str:
+    branch = f"{USER}/{ticket}" if base == "master" else f"{USER}/from-{base}/{ticket}"
+    if dest.exists():
+        return f"exists ({branch})"
+    if not dry:
+        git(repo, "fetch", "-q", "origin", base, check=True)
+        git(repo, "worktree", "add", "-q", "--no-track", "-b", branch, str(dest), f"origin/{base}", check=True)
+    return f"created {branch} from origin/{base}"
+
+
+def copy_env(repo: Path, dest: Path, dry: bool):
+    out = git(repo, "ls-files", "--others", "--ignored", "--exclude-standard").stdout
+    copied = []
+    for rel in out.splitlines():
+        if not ENV_FILE.search(rel) or SKIP_ENV.search(rel):
+            continue
+        src = repo / rel
+        backup = src.with_name(src.name + ".devstack-backup")  # devstack edits .env in place
+        if backup.exists():
+            src = backup
+        target = dest / rel
+        if target.exists() or not src.is_file():
+            continue
+        if not dry:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, target)
+        copied.append(rel)
+    return copied
+
+
+def python_version(repo: Path, dest: Path) -> str:
+    for f in (dest / ".python-version", repo / ".python-version"):
+        if f.exists():
+            return f.read_text().strip()
+    cfg = repo / ".venv" / "pyvenv.cfg"
+    if cfg.exists():
+        m = re.search(r"version_info\s*=\s*(\d+\.\d+)", cfg.read_text())
+        if m:
+            return m.group(1)
+    return DEFAULT_PYTHON
+
+
+def node_version(dest: Path) -> str:
+    f = dest / ".nvmrc"
+    if f.exists():
+        return f.read_text().strip()
+    m = re.search(r'"node"\s*:\s*"[^\d]*([\d.]+)', (dest / "package.json").read_text())
+    return m.group(1) if m else DEFAULT_NODE
+
+
+def install_deps(repo: Path, dest: Path, log: Path) -> str:
+    steps = []
+    if (dest / "uv.lock").exists():
+        py = python_version(repo, dest)
+        steps.append((f"uv sync (python {py})", ["uv", "sync", "--all-groups", "--python", py]))
+    if (dest / "package-lock.json").exists():
+        node = node_version(dest)
+        sh = f'source "$HOME/.nvm/nvm.sh" >/dev/null && nvm use {node} >/dev/null && npm ci --no-audit --no-fund'
+        steps.append((f"npm ci (node {node})", ["bash", "-c", sh]))
+    if not steps:
+        return "no lockfile"
+    results = []
+    with log.open("w") as fh:
+        for label, cmd in steps:
+            fh.write(f"$ {' '.join(cmd)}\n")
+            fh.flush()
+            r = subprocess.run(cmd, cwd=dest, stdout=fh, stderr=subprocess.STDOUT)
+            results.append(f"{label}: {'ok' if r.returncode == 0 else f'FAILED (see {log})'}")
+    return "; ".join(results)
+
+
+def ensure_root(ticket_dir: Path, ticket: str, dry: bool):
+    if dry:
+        return
+    ticket_dir.mkdir(parents=True, exist_ok=True)
+    if not (WORKSPACE / "AGENTS.md").exists():
+        shutil.copy2(SKILL_DIR / "templates" / "AGENTS.md", WORKSPACE / "AGENTS.md")
+    if not (WORKSPACE / "CLAUDE.md").exists():
+        (WORKSPACE / "CLAUDE.md").write_text("@AGENTS.md\n")
+    docs = ticket_dir / "docs"
+    for sessions in PROJECTS.glob(f"*/.ez-ai/sessions/{ticket}"):
+        for f in sessions.rglob("*"):
+            if f.is_file():
+                t = docs / f.relative_to(sessions)
+                if not t.exists():
+                    t.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(f, t)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("ticket")
+    ap.add_argument("--repos", default="")
+    ap.add_argument("--new", choices=["master", "develop", "release"])
+    ap.add_argument("--topics", action="store_true")
+    ap.add_argument("--fetch", action="store_true")
+    ap.add_argument("--no-env", action="store_true")
+    ap.add_argument("--no-deps", action="store_true")
+    ap.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args()
+    ticket = a.ticket.upper()
+    tdir = WORKSPACE / ticket
+    dry = a.dry_run
+
+    wanted = [r for r in a.repos.split(",") if r]
+    repos = [PROJECTS / r for r in wanted] if wanted else list(main_clones())
+    missing = [r.name for r in repos if not (r / ".git").is_dir()]
+    if missing:
+        sys.exit(f"not a main clone under {PROJECTS}: {', '.join(missing)}")
+    if a.fetch:
+        with ThreadPoolExecutor(8) as ex:
+            list(ex.map(lambda r: git(r, "fetch", "-q", "--prune", "origin"), repos))
+
+    ensure_root(tdir, ticket, dry)
+
+    # repo -> [(folder, branch)]
+    plan: list[tuple[Path, str, str | None]] = []
+    for repo in repos:
+        picked: dict[str, tuple[str, int]] = {}
+        for br, ts in ticket_branches(repo, ticket).items():
+            folder, kind = folder_for(br, ticket, repo.name)
+            if not folder or (kind[1] and not a.topics):
+                continue
+            # <user>/<T> and <user>/from-master/<T> share a folder: keep the newer.
+            if folder not in picked or ts > picked[folder][1]:
+                if folder in picked:
+                    print(f"note: {repo.name}: {picked[folder][0]} and {br} both map to {folder}; using the newer")
+                picked[folder] = (br, ts)
+        if not picked and wanted and a.new:
+            plan.append((repo, repo.name if a.new == "master" else f"{repo.name}--{a.new}", None))
+        elif not picked and wanted:
+            print(f"note: {repo.name}: no {ticket} branch; pass --new master|develop to create one")
+        for folder, (br, _) in sorted(picked.items()):
+            plan.append((repo, folder, br))
+
+    if not plan:
+        sys.exit(f"no branch with {ticket} found. Pass --repos (and --new) or --fetch.")
+
+    rows = []
+    for repo, folder, br in plan:
+        dest = tdir / folder
+        try:
+            state = create_branch(repo, ticket, a.new, dest, dry) if br is None else place(repo, br, dest, dry)
+        except RuntimeError as e:
+            state = f"ERROR: {e}"
+        rows.append([repo, folder, br or "(new)", state, "", ""])
+
+    for row in rows:
+        repo, folder, _, state, *_ = row
+        dest = tdir / folder
+        if state.startswith(("SKIP", "ERROR")) or (dry and not dest.exists()):
+            continue
+        if not a.no_env:
+            c = copy_env(repo, dest, dry)
+            row[4] = ", ".join(c) if c else "-"
+
+    if not a.no_deps and not dry:
+        logs = tdir / ".setup-logs"
+        logs.mkdir(exist_ok=True)
+        todo = [r for r in rows if not r[3].startswith(("SKIP", "ERROR"))]
+        with ThreadPoolExecutor(4) as ex:
+            for row, res in zip(todo, ex.map(lambda r: install_deps(r[0], tdir / r[1], logs / f"{r[1]}.log"), todo)):
+                row[5] = res
+
+    print(f"\nworkspace: {tdir}{'  (dry run, nothing changed)' if dry else ''}")
+    for _, folder, br, state, env, deps in rows:
+        print(f"- {folder}  [{br}]\n    worktree: {state}")
+        if env:
+            print(f"    env copied: {env}")
+        if deps:
+            print(f"    deps: {deps}")
+
+
+if __name__ == "__main__":
+    main()
