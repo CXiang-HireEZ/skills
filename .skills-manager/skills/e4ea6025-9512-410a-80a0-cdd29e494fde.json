@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "skill_id": "e4ea6025-9512-410a-80a0-cdd29e494fde",
+  "path": "mac-setup",
+  "path_key": "mac-setup",
+  "enabled": true,
+  "tags": [],
+  "source": {
+    "type": "local",
+    "ref": null,
+    "subpath": null,
+    "branch": null
+  }
+}

@@ -1,0 +1,52 @@
+# Work and dev set. Install with: brew bundle --file=<this file>
+
+tap "atlassian/acli"
+tap "stablyai/orca"
+
+# Command line
+brew "gh"
+brew "jq"
+brew "tmux"
+brew "hl"                  # log viewer
+brew "mkcert"
+brew "nss"                 # lets mkcert trust certs in Firefox and Chrome
+brew "awscli"
+brew "postgresql@16"       # psql client; the server is not started
+brew "openjdk@17"          # talent-engine-v2 (Gradle)
+brew "tailscale"
+brew "mole"                # Mac cleanup
+brew "zsh-autocomplete"
+brew "atlassian/acli/acli" # Jira from the command line
+
+# Agents and editors
+cask "claude-code@latest"
+cask "claude"
+cask "codex"
+cask "orca"
+cask "t3-code@nightly"
+cask "skills-manager"
+cask "openusage"
+cask "visual-studio-code"
+cask "zed"
+cask "sublime-text"
+cask "sublime-merge"
+cask "typora"
+cask "obsidian"
+
+# Terminals and browsers
+cask "ghostty"
+cask "cmux"
+cask "google-chrome"
+cask "helium-browser"
+
+# Dev tools
+cask "dbeaver-community"
+cask "postman"
+cask "postman-cli"
+
+# Work apps
+cask "slack"
+cask "zoom"
+cask "google-drive"
+cask "bitwarden"
+cask "okta-verify"

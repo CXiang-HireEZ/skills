@@ -1,0 +1,60 @@
+# >>> mac-setup >>>
+source /opt/homebrew/share/zsh-autocomplete/zsh-autocomplete.plugin.zsh
+
+export ZSH="$HOME/.oh-my-zsh"
+ZSH_THEME="robbyrussell"
+plugins=(git)
+source $ZSH/oh-my-zsh.sh
+
+# Per-terminal up-arrow history (oh-my-zsh enables share_history by default)
+unsetopt share_history
+setopt inc_append_history
+
+export JAVA_HOME="/opt/homebrew/opt/openjdk@17"
+export PATH="$JAVA_HOME/bin:$PATH"
+
+export AWS_PROFILE=test2
+export AWS_REGION=us-west-2
+export AWS_SDK_LOAD_CONFIG=1
+export DD_TRACE_ENABLED=false
+export DD_INSTRUMENTATION_TELEMETRY_ENABLED=false
+
+export HIREEZ_LLM_PROXY_API_KEY=__ASK_USER__
+
+# Restore plain history navigation on up/down (zsh-autocomplete overrides it)
+() {
+  local -a prefix=( '\e'{\[,O} )
+  local -a up=( ${^prefix}A ) down=( ${^prefix}B )
+  local key=
+  for key in $up[@]; do
+    bindkey "$key" up-line-or-history
+  done
+  for key in $down[@]; do
+    bindkey "$key" down-line-or-history
+  done
+}
+
+# Switch Claude Code between claude.ai login and the LLM proxy key
+cc-key() {
+  local s=~/.claude/settings.json k=~/.claude/api-env.json
+  if jq -e '.env.ANTHROPIC_AUTH_TOKEN' "$s" >/dev/null; then
+    (umask 077; jq '.env | {ANTHROPIC_AUTH_TOKEN, ANTHROPIC_BASE_URL}' "$s" > "$k") &&
+      jq 'del(.env.ANTHROPIC_AUTH_TOKEN, .env.ANTHROPIC_BASE_URL)' "$s" > "$s.tmp" &&
+      mv "$s.tmp" "$s" && echo "claude: key OUT (claude.ai login)"
+  else
+    jq --slurpfile k "$k" '.env += $k[0]' "$s" > "$s.tmp" &&
+      mv "$s.tmp" "$s" && echo "claude: key IN (API key)"
+  fi
+}
+
+aws-secret() {
+  aws secretsmanager get-secret-value \
+    --secret-id "$1" \
+    --region us-west-2 \
+    --query SecretString --output text
+}
+
+alias nablog='devstack logs nab --pretty -f'
+alias palog='devstack logs pa --pretty -f'
+alias htmlog='devstack logs htm --pretty -f'
+# <<< mac-setup <<<

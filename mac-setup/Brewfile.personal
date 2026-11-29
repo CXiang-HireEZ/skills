@@ -1,0 +1,10 @@
+# Personal and menu bar apps. Install only when the user says yes.
+
+cask "jordanbaird-ice"   # menu bar organizer
+cask "stats"             # menu bar system monitor
+cask "mac-mouse-fix"
+cask "tinycast"
+cask "crisp"
+cask "wechat"
+cask "dingtalk"
+cask "neteasemusic"
