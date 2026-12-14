@@ -1,5 +1,7 @@
 # Work and dev set. Install with: brew bundle --file=<this file>
 
+cask_args appdir: "~/Applications"
+
 tap "atlassian/acli"
 tap "stablyai/orca"
 
@@ -12,6 +14,7 @@ brew "mkcert"
 brew "nss"                 # lets mkcert trust certs in Firefox and Chrome
 brew "awscli"
 brew "postgresql@16"       # psql client; the server is not started
+brew "redis", start_service: true
 brew "openjdk@17"          # talent-engine-v2 (Gradle)
 brew "tailscale"
 brew "mole"                # Mac cleanup
@@ -40,6 +43,7 @@ cask "google-chrome"
 cask "helium-browser"
 
 # Dev tools
+cask "docker-desktop", args: { appdir: "/Applications" } # kept in /Applications, as on the old Mac
 cask "dbeaver-community"
 cask "postman"
 cask "postman-cli"

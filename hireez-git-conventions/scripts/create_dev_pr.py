@@ -175,7 +175,7 @@ def main():
     git("fetch", "origin", a.base, "--tags", repo=repo)
     base_ref = f"origin/{a.base}"
 
-    clean = git("merge-tree", "--write-tree", "--quiet", base_ref, branch,
+    clean = git("merge-tree", "--write-tree", base_ref, branch,
                 repo=repo, check=False).returncode == 0
     commits, tag = missing_commits(repo, branch, base_ref)
     if not commits:

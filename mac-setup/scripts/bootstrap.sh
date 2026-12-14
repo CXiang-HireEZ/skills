@@ -31,6 +31,10 @@ if [[ ! -x /opt/homebrew/bin/brew ]]; then
 fi
 add_line ~/.zprofile 'eval "$(/opt/homebrew/bin/brew shellenv zsh)"'
 eval "$(/opt/homebrew/bin/brew shellenv zsh)"
+# Casks go to ~/Applications, also for installs made later by hand.
+mkdir -p ~/Applications
+add_line ~/.zprofile 'export HOMEBREW_CASK_OPTS="--appdir=$HOME/Applications"'
+export HOMEBREW_CASK_OPTS="--appdir=$HOME/Applications"
 say "brew $(brew --version | head -1)"
 
 # uv: installs to ~/.local/bin and writes ~/.local/bin/env.

@@ -82,6 +82,18 @@ restarts running services when that set changes (`up` or `down` of another servi
 - `pa`: `NATIVE_AGENT_BACKEND_URL` → local nab when it runs.
 - All but `fe` get `AWS_PROFILE=test2`, `AWS_SDK_LOAD_CONFIG=1`, `AWS_REGION=us-west-2`.
 
+## Shared local Redis
+
+One Redis runs on this Mac for every stack: `brew services start redis`, on
+`127.0.0.1:6379`, starting at login. `nab.env` sets `REDIS_URL=redis://localhost:6379/0`, so
+the nab of each stack uses it for the chat event bus, the conversation lock, the
+pending-input queue and the cancel signal. `doctor` and `up` fail when nab is in the
+stack and nothing answers on the port. Thread ids are UUIDs, so stacks do not collide.
+
+htm stays on the test2 Redis (`AWS_REDIS`): its login sessions live there, and a local
+Redis would log every user out. To give one stack the in-process bus instead, put an
+empty `REDIS_URL=` in `~/.hireez-dev/env/<TICKET>/nab.env`.
+
 Fixed per-service overrides live in `~/.hireez-dev/env/<svc>.env` (the sidecar's
 Secrets Manager paths and engine URLs are in `pa.env`). Edit those files, not the
 generated `~/.hireez-dev/run/<svc>.sh`.

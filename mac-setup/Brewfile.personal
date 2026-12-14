@@ -1,8 +1,11 @@
 # Personal and menu bar apps. Install only when the user says yes.
 
+cask_args appdir: "~/Applications"
+
 cask "jordanbaird-ice"   # menu bar organizer
 cask "stats"             # menu bar system monitor
 cask "mac-mouse-fix"
+cask "openlogi"          # Logitech mouse settings
 cask "tinycast"
 cask "crisp"
 cask "wechat"

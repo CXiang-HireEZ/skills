@@ -28,6 +28,8 @@ check acli     acli --version
 check tmux     tmux -V
 check claude   claude --version
 check codex    codex --version
+check docker   docker --version
+check redis    redis-cli ping
 check gh-auth  gh auth status --active
 check ssh-key  ls ~/.ssh/id_ed25519.pub
 check omz      ls -d ~/.oh-my-zsh

@@ -23,6 +23,7 @@ import re
 import shlex
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -624,6 +625,24 @@ def check_service(svc: str, d: Path, why: str, rep: Report, mine: set[str]) -> N
         rep.fail(f"{svc}: port {port} is taken by {who}", f"kill {' '.join(str(p) for p, _ in held)}")
 
 
+def check_redis(rep: Report) -> None:
+    """nab's REDIS_URL, when it names this machine, must answer: the shared local Redis."""
+    env = read_env_file(ENV_DIR / "nab.env")
+    if STACK:
+        env.update(read_env_file(ENV_DIR / STACK / "nab.env"))
+    url = env.get("REDIS_URL", "")
+    m = re.match(r"redis://(?:[^@/]*@)?(localhost|127\.0\.0\.1)(?::(\d+))?", url)
+    if not m:
+        rep.ok(f"nab Redis: {'in-process bus' if not url else 'not local'}")
+        return
+    port = int(m.group(2) or 6379)
+    try:
+        socket.create_connection(("127.0.0.1", port), timeout=1).close()
+        rep.ok(f"shared local Redis answers on {port}")
+    except OSError:
+        rep.fail(f"no local Redis on {port} (nab REDIS_URL={url})", "brew install redis && brew services start redis")
+
+
 def check_global(svcs: list[str], rep: Report) -> None:
     say("machine")
     (rep.ok if shutil.which("tmux") else rep.fail)("tmux installed" if shutil.which("tmux") else "tmux is not installed")
@@ -634,6 +653,8 @@ def check_global(svcs: list[str], rep: Report) -> None:
             rep.ok("Node 18 available through nvm")
         else:
             rep.fail("Node 18 is not installed in nvm", "nvm install 18.12.1")
+    if "nab" in svcs:
+        check_redis(rep)
     if any(s in ("nab", "pa", "ca", "cam", "cac") for s in svcs):
         (rep.ok if shutil.which("uv") else rep.fail)("uv installed" if shutil.which("uv") else "uv is not installed")
     if "fe" in svcs:
