@@ -26,7 +26,7 @@ cask "claude-code@latest"
 cask "claude"
 cask "codex"
 cask "orca"
-cask "t3-code@nightly"
+cask "t3-code"
 cask "skills-manager"
 cask "openusage"
 cask "visual-studio-code"
@@ -38,19 +38,14 @@ cask "obsidian"
 
 # Terminals and browsers
 cask "ghostty"
-cask "cmux"
 cask "google-chrome"
 cask "helium-browser"
 
 # Dev tools
 cask "docker-desktop", args: { appdir: "/Applications" } # kept in /Applications, as on the old Mac
 cask "dbeaver-community"
-cask "postman"
-cask "postman-cli"
 
 # Work apps
-cask "slack"
 cask "zoom"
 cask "google-drive"
 cask "bitwarden"
-cask "okta-verify"

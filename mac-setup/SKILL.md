@@ -27,7 +27,7 @@ Every script checks before it changes something, so running it on a half-set-up 
 | `~/.codex`: `config.toml`, `AGENTS.md`, `rules/` | import.sh |
 | `~/.agents` links (`AGENTS.md` points at `CLAUDE.md`) | import.sh |
 | `~/.gitconfig`, `~/.aws/config`, the `HIREEZ_LLM_PROXY_API_KEY` line of `~/.zshrc` | import.sh |
-| VS Code settings, keybindings, snippets and extension list; Zed, Ghostty and cmux settings | import.sh |
+| VS Code settings, keybindings, snippets and extension list; Zed and Ghostty settings | import.sh |
 | Local skill sources in `~/.hireez-dev/skill` | import.sh |
 | Untracked `.env*` files of the main clones in `~/Projects` | import.sh, once the repo is cloned |
 | `brew bundle dump` of the old Mac, as `meta/Brewfile.old-mac` | step 2 compares it with the Brewfile |
@@ -51,10 +51,10 @@ Then the user asks Claude Code to follow `~/mac-setup-skills/mac-setup/SKILL.md`
 Some steps need a password, a browser login or a GUI dialog. When one comes up, show the user the exact command, ask them to run it in their own terminal (in Claude Code, the `!` prefix), and wait until they say it is done:
 
 - the Homebrew installer, which asks for the admin password;
-- a cask whose `.pkg` installer asks for the password (zoom, google-drive and okta-verify often do);
+- a cask whose `.pkg` installer asks for the password (zoom and google-drive often do);
 - the Xcode command line tools dialog;
 - opening the Skills Manager app once, so that it installs its CLI;
-- `gh auth login`, `aws sso login`, `codex login`, and signing in to Bitwarden, Okta Verify, Slack, Chrome, Orca and T3 Code;
+- `gh auth login`, `aws sso login`, `codex login`, and signing in to Bitwarden, Chrome, Orca and T3 Code;
 - the OAuth prompts of the atlassian and ez-mcp MCP servers, the first time Claude Code uses them.
 
 Never print the contents of the archive's key files, `api-env.json`, `mcp-servers.json` or env files. If a step fails, report the file name, not its contents.
@@ -67,7 +67,7 @@ Run the steps in order. After each step, tell the user in one line what was done
 
 2. **Base tools.** Run `zsh scripts/bootstrap.sh`. Exit code 2 prints a `NEEDS_USER` line: hand it to the user, then run the script again. The script installs Node 18.12.1 as the nvm default, because native-agent-frontend, htm-backend, TM-Hiretual-Frontend and ez-a2ui pin it, plus Node 22 and 24. It installs Python 3.13 as the uv default, plus 3.12.
 
-3. **Brew apps.** Show the user the Brewfile sections and `Brewfile.personal`, and ask which personal apps they want. If the archive is there, extract `meta/Brewfile.old-mac` with `tar -xzf <archive> -C /tmp ./meta/Brewfile.old-mac` and list the formulae and casks it has that neither Brewfile has; ask the user which of those to add. Run `brew bundle --file=Brewfile`, and the personal file if they said yes. If `claude` already exists from the native installer, leave out the `claude-code@latest` line for this run, so two copies don't compete on PATH. Casks install to `~/Applications`: both Brewfiles set `cask_args appdir`, and step 2 puts `HOMEBREW_CASK_OPTS="--appdir=$HOME/Applications"` in `~/.zprofile` for later installs. Docker Desktop is the exception: its Brewfile line sets `/Applications`, where it was on the old Mac, so it can ask for the admin password. A cask that ships a `.pkg` installer (zoom, google-drive, okta-verify, dingtalk) ignores the app folder and asks for the admin password. The Brewfile starts redis as a brew service. When a cask fails on that prompt, finish the rest, then give the user the `brew install --cask --appdir=~/Applications <name>` commands.
+3. **Brew apps.** Show the user the Brewfile sections and `Brewfile.personal`, and ask which personal apps they want. If the archive is there, extract `meta/Brewfile.old-mac` with `tar -xzf <archive> -C /tmp ./meta/Brewfile.old-mac` and list the formulae and casks it has that neither Brewfile has; ask the user which of those to add. Run `brew bundle --file=Brewfile`, and the personal file if they said yes. If `claude` already exists from the native installer, leave out the `claude-code@latest` line for this run, so two copies don't compete on PATH. Casks install to `~/Applications`: both Brewfiles set `cask_args appdir`, and step 2 puts `HOMEBREW_CASK_OPTS="--appdir=$HOME/Applications"` in `~/.zprofile` for later installs. Docker Desktop is the exception: its Brewfile line sets `/Applications`, where it was on the old Mac, so it can ask for the admin password. A cask that ships a `.pkg` installer (zoom, google-drive, dingtalk) ignores the app folder and asks for the admin password. The Brewfile starts redis as a brew service. When a cask fails on that prompt, finish the rest, then give the user the `brew install --cask --appdir=~/Applications <name>` commands.
 
 4. **Shell.** Install oh-my-zsh without letting it replace `~/.zshrc`:
    `RUNZSH=no KEEP_ZSHRC=yes sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"`.

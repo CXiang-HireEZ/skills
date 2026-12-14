@@ -67,7 +67,7 @@ take .codex/config.toml .codex/AGENTS.md .codex/rules
 
 # Shell, git, AWS (config only, never credentials), editors and terminals.
 take .gitconfig .aws/config \
-     .config/zed/settings.json .config/zed/prompts .config/zed/themes .config/cmux/cmux.json \
+     .config/zed/settings.json .config/zed/prompts .config/zed/themes \
      "Library/Application Support/Code/User/settings.json" \
      "Library/Application Support/Code/User/keybindings.json" \
      "Library/Application Support/Code/User/snippets" \
