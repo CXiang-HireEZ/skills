@@ -12,6 +12,7 @@ setopt inc_append_history
 
 export JAVA_HOME="/opt/homebrew/opt/openjdk@17"
 export PATH="$JAVA_HOME/bin:$PATH"
+export PATH="/opt/homebrew/opt/postgresql@16/bin:$PATH"  # psql; brew does not link postgresql@16
 
 export AWS_PROFILE=test2
 export AWS_REGION=us-west-2
@@ -57,4 +58,5 @@ aws-secret() {
 alias nablog='devstack logs nab --pretty -f'
 alias palog='devstack logs pa --pretty -f'
 alias htmlog='devstack logs htm --pretty -f'
+export GITHUB_PACKAGES_TOKEN="$(gh auth token 2>/dev/null)"  # read by ~/.npmrc for @hireteammate packages
 # <<< mac-setup <<<

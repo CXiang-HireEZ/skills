@@ -6,7 +6,7 @@ set -euo pipefail
 NODE_DEFAULT=18.12.1
 NODE_EXTRA=(22 24)
 PY_DEFAULT=3.13
-PY_EXTRA=(3.12)
+PY_EXTRA=(3.12 3.14)  # 3.14: repos that require >=3.14 would otherwise get brew's 3.15 (an awscli dependency)
 NPM_GLOBALS=(typescript typescript-language-server pyright)
 UV_TOOLS=(ruff)
 
