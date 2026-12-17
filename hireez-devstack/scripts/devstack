@@ -435,9 +435,15 @@ def command(svc: str, port: int) -> list[str]:
     if svc in ("ca", "cam"):  # the repo pins its Python in .python-version
         return [f"exec uv run python -m ez_candidate_agent {'api' if svc == 'ca' else 'mcp'}"]
     if svc == "cac":
-        # The group is a constant of the repo, so the role starts through a one-line wrapper.
+        # The groups are constants of the repo, so the role starts through a one-line wrapper.
+        # Every lane gets a local group, never the group of a deployed consumer: the merge
+        # lane DEVSTACK_MERGE_GROUP, each other lane that group plus its own name.
         code = ("import os; from ez_candidate_agent.consumer import config, server; "
-                "config.GROUP = os.environ['DEVSTACK_MERGE_GROUP']; server.run_consumer()")
+                "g = os.environ['DEVSTACK_MERGE_GROUP']; "
+                "[setattr(config, n, g + '.' + v.removeprefix('candidateagentconsumer.')) "
+                "for n, v in list(vars(config).items()) "
+                "if n.endswith('_GROUP') and n != 'GROUP' and isinstance(v, str)]; "
+                "config.GROUP = g; server.run_consumer()")
         return [f"exec uv run python -c {shlex.quote(code)}"]
     if svc == "fe":
         return [
